@@ -1,0 +1,13 @@
+train: images/train
+val: images/val
+test: images/test
+
+nc: 6
+
+names:
+  0: Open
+  1: Short
+  2: Mousebite
+  3: Spur
+  4: Pin-hole
+  5: Spurious copper

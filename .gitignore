@@ -8,19 +8,22 @@ __pycache__/
 venv/
 env/
 
-# Generated Dataset
-yolo_dataset/images/
-yolo_dataset/labels/
-yolo_dataset/data.yaml
+# Original Dataset
+pics/
+PCBData/
+DeepPCB-master/
 
-# Preprocessing Outputs
+# YOLO Dataset
+yolo_dataset/images/
+
+# Preprocessing
 preprocessed/
 
 # Training Outputs
 runs/
 weights/
 
-# Model Files
+# Model Weights
 *.pt
 *.onnx
 *.engine
@@ -32,9 +35,3 @@ weights/
 # System
 .DS_Store
 Thumbs.db
-
-
-yolo_dataset/images/
-
-runs/
-*.pt
