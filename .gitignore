@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual Environment
+.venv/
+venv/
+env/
+
+# Generated Dataset
+yolo_dataset/images/
+yolo_dataset/labels/
+yolo_dataset/data.yaml
+
+# Preprocessing Outputs
+preprocessed/
+
+# Training Outputs
+runs/
+weights/
+
+# Model Files
+*.pt
+*.onnx
+*.engine
+
+# IDE
+.idea/
+.vscode/
+
+# System
+.DS_Store
+Thumbs.db
+
+
+yolo_dataset/images/
+
+runs/
+*.pt
