@@ -1,26 +1,20 @@
-# PCB Defect Detection
+## Graphical Interface
 
-A PCB defect detection project using digital image
-processing and YOLO object detection.
+The project includes a graphical interface built with Streamlit.
 
-## Defect Classes
+### Features
 
-1. Open
-2. Short
-3. Mousebite
-4. Spur
-5. Pin-hole
-6. Spurious copper
+- Upload PCB images
+- Convert images to grayscale
+- Histogram Equalization
+- Gaussian Smoothing
+- YOLO11n defect detection
+- Bounding box visualization
+- Defect coordinates and confidence scores
+- Export detection results as JSON
 
-## Project Structure
-
-- check_dataset.py: Dataset validation
-- prepare_yolo.py: Dataset preparation
-- preprocess.py: Image preprocessing
-- train.py: YOLO model training
-- yolo_dataset/: Dataset configuration and local data
-
-## Requirements
+### Run Application
+streamlit run app.py
 
 Install dependencies:
 

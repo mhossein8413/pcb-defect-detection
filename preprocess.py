@@ -3,14 +3,15 @@ from pathlib import Path
 import shutil
 import cv2
 
+from image_processing import preprocess_board
+
+
 BASE = Path(__file__).resolve().parent
 
 DATASET = BASE / "yolo_dataset"
-OUTPUT = BASE / "preprocessed"
+OUTPUT = BASE / "preprocessed" / "grayscale_combined"
 
 SPLITS = ["train", "val", "test"]
-
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
 CLASS_NAMES = [
     "Open",
@@ -22,46 +23,106 @@ CLASS_NAMES = [
 ]
 
 
-def histogram_equalization(image):
-    """
-    Histogram Equalization on luminance channel.
-    Preserve the original color information.
-    """
+def main():
 
-    ycrcb = cv2.cvtColor(
-        image,
-        cv2.COLOR_BGR2YCrCb
-    )
+    for split in SPLITS:
 
-    y, cr, cb = cv2.split(ycrcb)
+        image_dir = DATASET / "images" / split
+        label_dir = DATASET / "labels" / split
 
-    y_equalized = cv2.equalizeHist(y)
+        output_images = OUTPUT / "images" / split
+        output_labels = OUTPUT / "labels" / split
 
-    result = cv2.merge(
-        (y_equalized, cr, cb)
-    )
+        if not image_dir.exists() or not label_dir.exists():
+            raise FileNotFoundError(
+                f"Dataset split not found: {split}"
+            )
 
-    return cv2.cvtColor(
-        result,
-        cv2.COLOR_YCrCb2BGR
-    )
+        if output_images.exists():
+            shutil.rmtree(output_images)
 
+        if output_labels.exists():
+            shutil.rmtree(output_labels)
 
-def gaussian_smoothing(image):
-    """
-    Gaussian smoothing with a small 3x3 kernel.
-    """
+        output_images.mkdir(parents=True)
+        output_labels.mkdir(parents=True)
 
-    return cv2.GaussianBlur(
-        image,
-        (3, 3),
-        0
-    )
+        images = sorted(
+            p for p in image_dir.iterdir()
+            if p.suffix.lower() in (".jpg", ".jpeg", ".png")
+        )
 
+        print(f"\nProcessing {split}: {len(images)} images")
 
-def save_data_yaml(output_root):
+        for index, image_path in enumerate(images):
 
-    yaml_content = f"""path: "{output_root.as_posix()}"
+            label_path = label_dir / f"{image_path.stem}.txt"
+
+            if not label_path.exists():
+                raise FileNotFoundError(label_path)
+
+            image = cv2.imread(str(image_path))
+
+            if image is None:
+                raise ValueError(f"Cannot read {image_path}")
+
+            # Apply the shared preprocessing pipeline
+            results = preprocess_board(image)
+
+            processed = results["model_input"]
+
+            output_path = output_images / image_path.name
+
+            if not cv2.imwrite(str(output_path), processed):
+                raise IOError(f"Cannot save {output_path}")
+
+            # Preserve the original YOLO coordinates
+            shutil.copy2(
+                label_path,
+                output_labels / label_path.name
+            )
+
+            # Create a visual comparison of the first image
+            if split == "train" and index == 0:
+
+                preview_dir = OUTPUT / "previews"
+                preview_dir.mkdir(parents=True, exist_ok=True)
+
+                panels = [
+                    ("Original", image),
+                    ("Grayscale", cv2.cvtColor(
+                        results["gray"], cv2.COLOR_GRAY2BGR
+                    )),
+                    ("Histogram Equalization", cv2.cvtColor(
+                        results["equalized"], cv2.COLOR_GRAY2BGR
+                    )),
+                    ("Final", processed.copy())
+                ]
+
+                for title, panel in panels:
+                    cv2.putText(
+                        panel,
+                        title,
+                        (10, 25),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.6,
+                        (0, 0, 255),
+                        2
+                    )
+
+                comparison = cv2.hconcat(
+                    [panel for _, panel in panels]
+                )
+
+                cv2.imwrite(
+                    str(preview_dir / "comparison.jpg"),
+                    comparison
+                )
+
+        print(f"{split} completed!")
+
+    # Generate YOLO configuration
+    yaml_content = f"""path: "{OUTPUT.resolve().as_posix()}"
 
 train: images/train
 val: images/val
@@ -78,175 +139,12 @@ names:
   5: Spurious copper
 """
 
-    (output_root / "data.yaml").write_text(
+    (OUTPUT / "data.yaml").write_text(
         yaml_content,
         encoding="utf-8"
     )
 
-
-def main():
-
-    if not DATASET.exists():
-        raise FileNotFoundError(DATASET)
-
-    variants = [
-        "histogram_equalization",
-        "gaussian",
-        "histogram_equalization_gaussian"
-    ]
-
-    # Remove previous generated datasets
-    for variant in variants:
-
-        variant_root = OUTPUT / variant
-
-        if variant_root.exists():
-            shutil.rmtree(variant_root)
-
-        for split in SPLITS:
-
-            (variant_root / "images" / split).mkdir(
-                parents=True,
-                exist_ok=True
-            )
-
-            (variant_root / "labels" / split).mkdir(
-                parents=True,
-                exist_ok=True
-            )
-
-        save_data_yaml(variant_root)
-
-    total_images = 0
-
-    for split in SPLITS:
-
-        image_folder = DATASET / "images" / split
-        label_folder = DATASET / "labels" / split
-
-        if not image_folder.exists():
-            raise FileNotFoundError(image_folder)
-
-        images = sorted(
-            p for p in image_folder.iterdir()
-            if p.suffix.lower() in IMAGE_EXTENSIONS
-        )
-
-        print(f"\nProcessing {split}: {len(images)} images")
-
-        for index, image_path in enumerate(images):
-
-            label_path = label_folder / f"{image_path.stem}.txt"
-
-            if not label_path.exists():
-                raise FileNotFoundError(
-                    f"Missing label: {label_path}"
-                )
-
-            image = cv2.imread(str(image_path))
-
-            if image is None:
-                raise ValueError(
-                    f"Cannot read image: {image_path}"
-                )
-
-            # Generate processed versions
-            equalized = histogram_equalization(image)
-
-            gaussian = gaussian_smoothing(image)
-
-            combined = gaussian_smoothing(equalized)
-
-            results = {
-                "histogram_equalization": equalized,
-                "gaussian": gaussian,
-                "histogram_equalization_gaussian": combined
-            }
-
-            # Save each version with its original label
-            for variant, result in results.items():
-
-                output_root = OUTPUT / variant
-
-                output_image = (
-                    output_root /
-                    "images" /
-                    split /
-                    image_path.name
-                )
-
-                output_label = (
-                    output_root /
-                    "labels" /
-                    split /
-                    label_path.name
-                )
-
-                if not cv2.imwrite(
-                    str(output_image),
-                    result
-                ):
-                    raise IOError(
-                        f"Cannot save image: {output_image}"
-                    )
-
-                shutil.copy2(
-                    label_path,
-                    output_label
-                )
-
-            # Save a comparison preview
-            if split == "train" and index == 0:
-
-                preview_folder = OUTPUT / "previews"
-                preview_folder.mkdir(
-                    parents=True,
-                    exist_ok=True
-                )
-
-                panels = [
-                    ("Original", image),
-                    ("Histogram Equalization", equalized),
-                    ("Gaussian", gaussian),
-                    ("Equalization + Gaussian", combined)
-                ]
-
-                for title, panel in panels:
-
-                    cv2.putText(
-                        panel,
-                        title,
-                        (10, 25),
-                        cv2.FONT_HERSHEY_SIMPLEX,
-                        0.6,
-                        (0, 0, 255),
-                        2
-                    )
-
-                comparison = cv2.hconcat(
-                    [panel.copy() for _, panel in panels]
-                )
-
-                cv2.imwrite(
-                    str(preview_folder / "comparison.jpg"),
-                    comparison
-                )
-
-            total_images += 1
-
-        print(f"{split} completed!")
-
     print("\nPreprocessing completed!")
-
-    print("Source images:", total_images)
-
-    print("Generated variants:", len(variants))
-
-    print(
-        "Total generated images:",
-        total_images * len(variants)
-    )
-
     print("Output:", OUTPUT)
 
 
